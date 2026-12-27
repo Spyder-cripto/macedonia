@@ -139,6 +139,44 @@ const espera = ms => new Promise(s => setTimeout(s, ms));
     await p.evaluate(() => Macedonia.empezar('reto')); const r1 = await p.isVisible('#ayudas'); await p.evaluate(() => Macedonia.abrirPuzle(0)); ok(!r1 && !(await p.isVisible('#ayudas')) && await p.evaluate(() => Macedonia.partida.ayudas === null), nom + 'en el reto y en los puzles no hay ayudas');
     ok(!p.errores.length, nom + 'ayudas sin errores ' + p.errores.join(' | '));
   };
+  const mejores = async ([w, h]) => {      // las cinco mejores, el nombre y el récord a la vista
+    const p = await movil(w, h, 2, 'menu'), nom = `${w}×${h}: `, foto = n => p.screenshot({ path: `${SALIDA}/m${n}-${w}.png` });
+    const guardadas = () => p.evaluate(() => JSON.parse(localStorage['macedonia.mejores'] || '[]').map(a => a.p + ' ' + a.n)), filas = q => p.$$eval(q + ' li', L => L.map(l => [...l.children].map(e => e.tagName === 'INPUT' ? '[' + e.value + ']' : e.textContent).join('|')));
+    const acaba = async pts => { await p.evaluate(v => { Macedonia.nueva(5); const P = Macedonia.partida; P._poner([6, 200, 536, 0]); P.puntos = v; P.fin = true; P.avisar('fin', {}); }, pts); await p.waitForSelector('#final', { state: 'visible' }); await espera(150); };
+    ok(!(await p.isVisible('#bMejores')) && /primer récord/.test(await p.textContent('#mLibre')), nom + 'sin partidas jugadas no hay tabla que enseñar');
+    // quien ya jugaba antes de haber tabla conserva su récord
+    await p.evaluate(() => { localStorage['macedonia.record'] = '640'; }); await p.reload(); await p.waitForFunction(() => window.Macedonia); await espera(200);
+    ok((await guardadas()).join() === '640 ' && /640/.test(await p.textContent('#mLibre')), nom + 'el récord de antes pasa a la tabla'); await p.tap('#bLibre'); ok(await p.textContent('#record') === '640', nom + 'y se ve durante la partida');
+    // se bate el récord a mitad de partida
+    await p.evaluate(() => { Macedonia.nueva(2); const P = Macedonia.partida; P.puntos = 639; P._poner([1, 100, 579, 0]); P._poner([1, 141, 579, 0]); }); await p.waitForFunction(() => Macedonia.partida.puntos > 640, null, { timeout: 4000 }); await espera(500); await foto(1);
+    ok(await p.textContent('#tRecord') === '¡Récord!' && await p.evaluate(() => document.querySelector('.ficha.record').classList.contains('batido')), nom + 'al pasar el récord, la casilla lo celebra');
+    // nombre de 20 letras escrito a mano
+    const largo = 'Maximiliana Wamba Gómez'; await acaba(1234); await foto(2); ok(await p.textContent('#fRecord') === '¡Nuevo récord!', nom + 'final con récord');
+    await p.tap('#nombre'); await p.keyboard.type(largo); await foto(3);
+    const tecla = await p.evaluate(async () => {        // hace como que sale el teclado: tapa el 45 % de abajo
+      const v = visualViewport, h = Math.round(innerHeight * .55), r = () => document.getElementById('nombre').getBoundingClientRect(); Object.defineProperty(v, 'height', { value: h, configurable: true }); v.dispatchEvent(new Event('resize')); await new Promise(s => setTimeout(s, 80));
+      const a = r(), dentro = a.top >= 0 && a.bottom <= h; delete v.height; v.dispatchEvent(new Event('resize')); return [dentro, document.getElementById('final').style.height]; });
+    ok(tecla[0] && tecla[1] === '', nom + 'con el teclado abierto se sigue viendo lo que escribes'); await p.keyboard.press('Enter'); const corto = largo.slice(0, 20).trim();
+    ok((await guardadas())[0] === '1234 ' + corto && await p.evaluate(() => document.activeElement.id !== 'nombre'), nom + `el nombre admite 20 caracteres y se guarda solo: «${corto}»`);
+    const sel = await p.evaluate(() => getComputedStyle(document.getElementById('nombre'))['-webkit-user-select'] + parseFloat(getComputedStyle(document.getElementById('nombre')).fontSize)); ok(sel === 'text16', nom + 'en iPhone se puede escribir y no amplía la página');
+    ok(await p.evaluate(() => { const c = document.querySelector('#final .cartel'), r = c.getBoundingClientRect(); return c.scrollHeight <= c.clientHeight + 1 && r.top >= 0 && r.bottom <= innerHeight && c.scrollWidth <= c.clientWidth; }), nom + 'el cartel final cabe entero, sin desplazarlo');
+    await p.tap('#bOtra'); await espera(150); ok(await p.textContent('#deQuien') === corto && await p.textContent('#record') === '1234', nom + 'en la partida siguiente se ve el récord y de quién es'); await foto(4);
+    // se llena la tabla: orden, empate, expulsión y puntuación que no entra
+    await acaba(900); ok(await p.textContent('#fRecord') === '¡Entras en el puesto 2!' && await p.inputValue('#nombre') === corto, nom + 'dice en qué puesto entras y recuerda el nombre'); await p.fill('#nombre', 'Ana'); await p.tap('#bOtra');
+    await acaba(700); await acaba(900); await foto(5); ok((await guardadas()).join() === `1234 ${corto},900 Ana,900 Ana,700 Ana,642 `, nom + 'cinco como mucho y en orden: ' + (await guardadas()).join(' · '));
+    const antes = (await guardadas()).join(); await acaba(300); ok((await guardadas()).join() === antes && !(await p.$('#nombre')) && /Récord: 1\.234/.test(await p.textContent('#fRecord')), nom + 'si no llega a las cinco mejores, no entra'); await foto(6);
+    await p.evaluate(() => { const P = Macedonia.partida; Macedonia.nueva(1); const Q = Macedonia.partida; Q._poner([2, 100, 572, 0]); Q.fusiones = 3; Q.puntos = 1000; }); await p.tap('#bNueva'); await espera(100); ok(/cuentan/.test(await p.textContent('#pTexto')), nom + 'al reiniciar avisa de que los puntos cuentan'); await foto(7); await p.tap('#bNo'); await p.tap('#bMenu'); await espera(150); await foto('menu'); ok(await p.evaluate(() => { const c = document.querySelector('#menu .cartel'); return !bSeguir.hidden && c.scrollHeight <= c.clientHeight + 1; }), nom + 'el menú cabe entero con una partida a medias'); await p.tap('#bSeguir'); await p.tap('#bNueva'); await p.tap('#bSi'); await espera(100);
+    ok((await guardadas())[1] === '1000 Ana', nom + 'la partida que se reinicia a medias también cuenta');
+    await p.reload(); await p.waitForFunction(() => window.Macedonia); await espera(200); await foto(8); ok(await p.evaluate(() => { const c = document.querySelector('#menu .cartel'); return c.scrollHeight <= c.clientHeight + 1; }), nom + 'el menú cabe entero'); await p.tap('#bMejores'); await espera(150); await foto(9);
+    const F = await filas('#tablaMenu'); ok(F.length === 5 && F[0].includes(corto) && F[0].endsWith('1.234') && / de /.test(F[0]), nom + 'el menú enseña las cinco, con fecha: ' + F.join(' / '));
+    ok(await p.evaluate(() => { const c = document.querySelector('#menu .cartel'); return c.scrollHeight <= c.clientHeight + 1 && [...document.querySelectorAll('#tablaMenu li')].every(l => l.scrollWidth <= l.clientWidth); }), nom + 'la tabla cabe con un nombre de 20 caracteres'); await p.tap('#bVolver2'); ok(await p.isVisible('#mModos'), nom + 'y se vuelve al menú');
+    // tabla estropeada y nombre con código: ni se rompe ni se ejecuta
+    await p.evaluate(() => { localStorage['macedonia.mejores'] = JSON.stringify([{ p: 50, n: '<img src=x onerror=1>', f: 'x', m: 99 }, null, { p: 'a' }, { p: 80 }]); }); await p.reload(); await p.waitForFunction(() => window.Macedonia); await p.tap('#bMejores'); await espera(100);
+    ok((await filas('#tablaMenu'))[0].startsWith('1||Tú|80') && !(await p.$('#tablaMenu img')), nom + 'aguanta una tabla estropeada'); await p.evaluate(() => { localStorage['macedonia.mejores'] = '{{'; }); await p.reload(); await p.waitForFunction(() => window.Macedonia);
+    // el reto diario no toca la tabla
+    const t0 = await p.evaluate(() => localStorage['macedonia.mejores']); await p.evaluate(() => { Macedonia.empezar('reto'); const P = Macedonia.partida; P._poner([6, 200, 536, 0]); P.puntos = 5000; P.fin = true; P.avisar('fin', {}); }); await p.waitForSelector('#final', { state: 'visible' }); ok(t0 === await p.evaluate(() => localStorage['macedonia.mejores']) && !(await p.isVisible('#tabla')), nom + 'el reto diario va aparte'); await foto('reto');
+    ok(!p.errores.length, nom + 'mejores puntuaciones sin errores ' + p.errores.join(' | '));
+  };
   const reto = async () => {
     const lee = p => p.evaluate(() => { const P = Macedonia.partida, L = []; for (let i = 0; i < 30; i++) { L.push(P.actual); P.cola.shift(); P.cola.push(P._sorteo()); } return L.join(''); });
     const a = await movil(390, 844, 2, 'menu'), b = await movil(360, 640, 2, 'menu');
@@ -181,10 +219,11 @@ const espera = ms => new Promise(s => setTimeout(s, ms));
     const m = await q.evaluate(() => { const r = campo.getBoundingClientRect(); return [r.left >= -.5 && r.right <= innerWidth + .5 && r.bottom <= innerHeight + .5, Math.round(r.width), Math.round(r.height)]; });
     ok(m[0] && !q.errores.length, `${w}×${h}: el campo cabe entero (${m[1]}×${m[2]})`); await q.context().close();
   };
-  const m = require('../js/puzles.js').length >> 1, parte = process.env.PARTE || 'abcd';    // PARTE=a, b, c o d para pasar solo un trozo
+  const m = require('../js/puzles.js').length >> 1, parte = process.env.PARTE || 'abcde';    // PARTE=a, b, c, d o e para pasar solo un trozo
   if (parte.includes('a')) await Promise.all([dedo(), partida(), sonidos(), reto(), guardada()]);
   if (parte.includes('b')) await Promise.all([puzles(0, m, 390, 844), puzles(m, 2 * m, 320, 568), sinRed()]);
   if (parte.includes('d')) await Promise.all([ayudas([390, 844]), ayudas([320, 568])]);
+  if (parte.includes('e')) await Promise.all([mejores([390, 844]), mejores([320, 568])]);
   if (parte.includes('c')) { // ritmo, a solas: aquí no hay tarjeta gráfica, así que es peor que un móvil corriente
     const p = await movil(390, 844);
     await p.evaluate(() => { const P = Macedonia.partida; for (let i = 0; i < 4500 && !P.fin; i++) { if (P.listo() && i % 80 === 0) P.soltar(P.azar() * 400); P.paso(); } });

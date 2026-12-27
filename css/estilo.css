@@ -78,7 +78,7 @@ header { gap: 6px; }
 .boton:disabled { background: #d5d9ea; color: #5a5f80; cursor: default; }
 .boton.tres { background: #e4e8fb; color: var(--tinta); }
 #menu { align-content: center; }
-#mModos, #mLista { display: flex; flex-direction: column; gap: 10px; }
+#mModos, #mLista, #mMejores { display: flex; flex-direction: column; gap: 10px; }
 .modo { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 18px; text-align: left; background: #fff; border: 3px solid var(--rosa); }
 #bReto { border-color: var(--naranja); } #bPuzles { border-color: var(--verde); }
 .modo canvas { width: 54px; height: 54px; flex: none; }
@@ -102,3 +102,26 @@ header { gap: 6px; }
 .ayuda:active { transform: scale(.96); }
 #campo.eligiendo { cursor: pointer; }
 @media (max-width: 350px) { .ayuda { font-size: 12px; } #ayudas { gap: 5px; } }
+/* las cinco mejores */
+.mejores { list-style: none; padding: 0; display: grid; gap: 4px; }
+.mejores li { min-height: 34px; display: flex; align-items: center; gap: 7px; padding: 2px 8px 2px 4px; border-radius: 11px; background: #eef4ff; text-align: left; }
+.mejores li:nth-child(1) { background: #fff0b8; } .mejores li:nth-child(2) { background: #e6ecf6; } .mejores li:nth-child(3) { background: #ffe3cc; } .mejores li:nth-child(4) { background: #dff5e6; } .mejores li:nth-child(5) { background: #ffe3ef; }
+.mejores i { flex: none; width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; font: 400 12px/1 var(--pixel); padding: 1px 0 0 1px; color: #fff; }
+.mejores .p1 { background: #ffc933; color: var(--tinta); } .mejores .p2 { background: #a9b6cc; color: var(--tinta); } .mejores .p3 { background: #b8540f; } .mejores .p4 { background: var(--verde); } .mejores .p5 { background: var(--rosa); }
+.mejores canvas { flex: none; width: 28px; height: 28px; }
+.mejores span, .mejores input { flex: 1; min-width: 0; font: 800 15px/1.12 var(--letra); color: var(--tinta); overflow-wrap: anywhere; }
+.mejores span small { display: block; font-size: 12px; font-weight: 700; color: #565a80; }
+.mejores b { flex: none; font: 400 13px/1 var(--pixel); }
+.mejores .libre { background: #f3f4fa; } .mejores .libre span, .mejores .libre b { color: #5f648a; font-weight: 700; } .mejores .libre i { background: #d5d9ea; color: #5a5f80; }
+.mejores .mia { outline: 3px solid var(--rosa); outline-offset: -1px; }
+.mejores input { width: 0; height: 32px; padding: 0 8px; font-size: 16px; border: 2px solid var(--rosa); border-radius: 9px; background: #fff; touch-action: manipulation; -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+.mejores input::placeholder { color: #6b6f92; opacity: 1; } .mejores input:focus { outline: 3px solid var(--azul); outline-offset: 0; }
+#final.contabla { padding: 10px; }
+#final.contabla .cartel { width: min(370px, 100%); padding: 14px; gap: 6px; grid-template-columns: 78px 1fr; display: grid; align-items: center; }
+.contabla .cartel > * { grid-column: 1 / -1; } .contabla #fFruta { grid-column: 1; grid-row: 2 / span 2; width: 78px; height: 78px; margin: 0; } .contabla #fPuntos { grid-column: 2; grid-row: 2; font-size: 30px; text-align: left; } .contabla #fMayor { grid-column: 2; grid-row: 3; text-align: left; line-height: 1.2; align-self: start; }
+#fRecord { font-weight: 800; } #fRecord.bien { color: #c01f63; font-size: 19px; font-weight: 900; }
+.pareja { display: flex; flex-direction: column; gap: 8px; } .contabla .pareja { flex-direction: row; } .contabla .pareja .boton { flex: 1; }
+.ficha #deQuien { color: var(--tinta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ficha.firmado { padding-top: 2px; padding-bottom: 2px; } .ficha.firmado b { line-height: 1.1; }
+.ficha.record.batido { background: #ffe27a; border-color: #d99400; } .ficha.record.batido small { color: #7a4300; }
+@media (max-height: 620px) { #menu { padding: 8px 14px; } #menu .cartel { padding: 14px 16px; } #mModos { gap: 8px; } .modo { padding: 5px 12px; } .modo canvas { width: 44px; height: 44px; } #mModos .boton { min-height: 46px; margin: 0; } }

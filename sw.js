@@ -1,6 +1,6 @@
 /* Macedonia sin conexión: guarda el juego entero en la primera visita.
    Con red se usa siempre lo último publicado; sin red (o si tarda), lo guardado. */
-const CAJON = 'macedonia-1';
+const CAJON = 'macedonia-2';
 const LETRAS = 'https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Nunito:wght@700;800;900&display=swap';
 const FICHEROS = ['./', 'css/estilo.css', 'lib/matter-fijo.js', 'js/motor.js', 'js/puzles.js', 'js/dibujos.js', 'js/sonido.js', 'js/juego.js', 'manifest.webmanifest', 'img/icono-192.png', 'img/icono-512.png'];
 self.addEventListener('install', e => e.waitUntil((async () => {

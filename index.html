@@ -39,7 +39,7 @@
   </header>
   <section class="marcador" aria-label="Marcador">
     <div class="ficha puntos"><small id="tPuntos">Puntos</small><b id="puntos">0</b><canvas id="meta" role="img" hidden></canvas></div>
-    <div class="ficha record"><small id="tRecord">Récord</small><b id="record">0</b></div>
+    <div class="ficha record"><small id="tRecord">Récord</small><b id="record">0</b><small id="deQuien" hidden></small></div>
     <div class="ficha siguiente"><small>Siguientes</small><canvas id="sig" role="img" aria-label="Las dos siguientes frutas"></canvas></div>
   </section>
   <main id="hueco"><canvas id="campo" aria-label="Caja de fruta: arrastra para apuntar y suelta para dejar caer la fruta"></canvas></main>
@@ -63,9 +63,9 @@
     <p id="fMayor"></p>
     <p class="cifra" id="fPuntos">0</p>
     <p id="fRecord"></p>
+    <ol id="tabla" class="mejores" aria-label="Las cinco mejores puntuaciones" hidden></ol>
     <button id="bOtra" class="boton" type="button">Jugar otra vez</button>
-    <button id="bCompartir" class="boton dos" type="button">Compartir</button>
-    <button id="bMas" class="boton tres" type="button">Menú</button>
+    <div class="pareja"><button id="bCompartir" class="boton dos" type="button">Compartir</button><button id="bMas" class="boton tres" type="button">Menú</button></div>
   </div>
 </div>
 
@@ -76,7 +76,14 @@
       <button id="bLibre" class="modo" type="button"><canvas data-fruta="10"></canvas><span><b>Partida libre</b><small id="mLibre">A por tu récord</small></span></button>
       <button id="bReto" class="modo" type="button"><canvas data-fruta="4"></canvas><span><b>Reto diario</b><small id="mReto"></small></span></button>
       <button id="bPuzles" class="modo" type="button"><canvas data-fruta="9"></canvas><span><b>Puzles</b><small id="mPuzles"></small></span></button>
+      <button id="bMejores" class="boton tres" type="button">Las 5 mejores</button>
       <p class="reglas">Arrastra para apuntar y suelta. Dos frutas iguales que se tocan se convierten en la siguiente. Si una queda entera por encima de la línea roja más de 2 segundos, se acaba. En la partida libre, además, ganas ayudas.</p>
+    </div>
+    <div id="mMejores" hidden>
+      <h2>Las 5 mejores</h2>
+      <p>Partidas libres jugadas en este teléfono.</p>
+      <ol id="tablaMenu" class="mejores"></ol>
+      <button id="bVolver2" class="boton dos" type="button">Volver</button>
     </div>
     <div id="mLista" hidden>
       <h2>Puzles</h2>
@@ -90,7 +97,7 @@
 <div id="pregunta" class="velo" hidden>
   <div class="cartel" role="dialog" aria-modal="true" aria-labelledby="pTitulo">
     <h2 id="pTitulo">¿Empezar de nuevo?</h2>
-    <p>Se perderá la partida en marcha.</p>
+    <p id="pTexto">Se perderá la partida en marcha.</p>
     <button id="bSi" class="boton" type="button">Empezar de nuevo</button>
     <button id="bNo" class="boton dos" type="button">Seguir jugando</button>
   </div>
