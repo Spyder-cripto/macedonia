@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Macedonia · junta frutas</title>
+<meta name="description" content="Deja caer las frutas, junta dos iguales y ve subiendo de la cereza a la sandía.">
+<meta name="theme-color" content="#8fd6ff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Macedonia · junta frutas">
+<meta property="og:description" content="Deja caer las frutas, junta dos iguales y ve subiendo de la cereza a la sandía.">
+<meta property="og:url" content="https://spyder-cripto.github.io/macedonia/">
+<meta property="og:image" content="https://spyder-cripto.github.io/macedonia/img/tarjeta.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="img/icono-192.png">
+<link rel="apple-touch-icon" href="img/icono-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Nunito:wght@700;800;900&display=swap">
+<link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+<canvas id="paisaje" aria-hidden="true"></canvas>
+<div id="juego">
+  <header>
+    <h1 aria-label="Macedonia"><span>M</span><span>A</span><span>C</span><span>E</span><span>D</span><span>O</span><span>N</span><span>I</span><span>A</span></h1>
+    <button id="bMenu" class="redondo" type="button" aria-label="Menú: modos de juego">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h16"/></svg>
+    </button>
+    <button id="bSonido" class="redondo" type="button" aria-label="Quitar el sonido" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path class="lleno" d="M3 9v6h4l5 5V4L7 9z"/><path class="ondas" d="M15.5 8.5a5 5 0 0 1 0 7M18 6a8.5 8.5 0 0 1 0 12"/><path class="aspa" d="M16 9l6 6M22 9l-6 6"/></svg>
+    </button>
+    <button id="bNueva" class="redondo" type="button" aria-label="Empezar de nuevo">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.4-5.5"/><path class="lleno" d="M20.5 2.5v7h-7z"/></svg>
+    </button>
+  </header>
+  <section class="marcador" aria-label="Marcador">
+    <div class="ficha puntos"><small id="tPuntos">Puntos</small><b id="puntos">0</b><canvas id="meta" role="img" hidden></canvas></div>
+    <div class="ficha record"><small id="tRecord">Récord</small><b id="record">0</b></div>
+    <div class="ficha siguiente"><small>Siguientes</small><canvas id="sig" role="img" aria-label="Las dos siguientes frutas"></canvas></div>
+  </section>
+  <main id="hueco"><canvas id="campo" aria-label="Caja de fruta: arrastra para apuntar y suelta para dejar caer la fruta"></canvas></main>
+  <div id="barra" hidden>
+    <button id="bPista" class="boton" type="button">Pista</button>
+    <button id="bDeshacer" class="boton" type="button">Deshacer</button>
+  </div>
+  <div id="ayudas" hidden>
+    <button id="bBomba" class="ayuda" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="lleno" cx="10" cy="14.5" r="7"/><path d="M14.5 9.500l2-2M16.500 7.500q2-2.500 4-.5"/><path class="chispa" d="M21 3.200v1.600M22.800 6.400h-1.200M18.600 3.600l.8 1"/></svg><span>Bomba</span><b>0</b></button>
+    <button id="bAgitar" class="ayuda" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7v12h10V7M3.800 9.500l-2 3 2 3M20.200 9.500l2 3-2 3"/><circle class="lleno" cx="10.300" cy="15.800" r="1.700"/><circle class="lleno" cx="14" cy="14.600" r="2"/><circle class="lleno" cx="11" cy="11" r="1.500"/></svg><span>Agitar</span><b>0</b></button>
+    <button id="bPequenas" class="ayuda" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 14.500Q8 8 13 4.500M17 15.500Q17 9 13 4.500"/><circle class="lleno" cx="7" cy="17.500" r="3.700"/><circle class="lleno" cx="17" cy="18" r="3.700"/><path class="chispa" d="M17.500 5h5"/></svg><span>Pequeñas</span><b>0</b></button>
+    <button id="bMejorar" class="ayuda" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="lleno" d="M12 2.500l7.500 8H15v5H9v-5H4.500z"/><path class="chispa" d="M8 20.500h8"/></svg><span>Mejorar</span><b>0</b></button>
+  </div>
+  <canvas id="escala" role="img" aria-label="Orden de las frutas: cereza, arándano, limón, uva, naranja, manzana verde, melocotón, coco, fruta del dragón, piña y sandía"></canvas>
+</div>
+
+<div id="final" class="velo" hidden>
+  <div class="cartel" role="dialog" aria-modal="true" aria-labelledby="fTitulo">
+    <h2 id="fTitulo">Fin de la partida</h2>
+    <canvas id="fFruta" aria-hidden="true"></canvas>
+    <p id="fMayor"></p>
+    <p class="cifra" id="fPuntos">0</p>
+    <p id="fRecord"></p>
+    <button id="bOtra" class="boton" type="button">Jugar otra vez</button>
+    <button id="bCompartir" class="boton dos" type="button">Compartir</button>
+    <button id="bMas" class="boton tres" type="button">Menú</button>
+  </div>
+</div>
+
+<div id="menu" class="velo" hidden>
+  <div class="cartel" role="dialog" aria-modal="true" aria-label="Menú">
+    <div id="mModos">
+      <button id="bSeguir" class="boton" type="button" hidden>Seguir jugando</button>
+      <button id="bLibre" class="modo" type="button"><canvas data-fruta="10"></canvas><span><b>Partida libre</b><small id="mLibre">A por tu récord</small></span></button>
+      <button id="bReto" class="modo" type="button"><canvas data-fruta="4"></canvas><span><b>Reto diario</b><small id="mReto"></small></span></button>
+      <button id="bPuzles" class="modo" type="button"><canvas data-fruta="9"></canvas><span><b>Puzles</b><small id="mPuzles"></small></span></button>
+      <p class="reglas">Arrastra para apuntar y suelta. Dos frutas iguales que se tocan se convierten en la siguiente. Si una queda entera por encima de la línea roja más de 2 segundos, se acaba. En la partida libre, además, ganas ayudas.</p>
+    </div>
+    <div id="mLista" hidden>
+      <h2>Puzles</h2>
+      <p>La caja ya está empezada y tienes las frutas contadas.</p>
+      <div id="rejilla"></div>
+      <button id="bVolver" class="boton dos" type="button">Volver</button>
+    </div>
+  </div>
+</div>
+
+<div id="pregunta" class="velo" hidden>
+  <div class="cartel" role="dialog" aria-modal="true" aria-labelledby="pTitulo">
+    <h2 id="pTitulo">¿Empezar de nuevo?</h2>
+    <p>Se perderá la partida en marcha.</p>
+    <button id="bSi" class="boton" type="button">Empezar de nuevo</button>
+    <button id="bNo" class="boton dos" type="button">Seguir jugando</button>
+  </div>
+</div>
+<canvas id="papelillos" aria-hidden="true" hidden></canvas>
+<div id="aviso" role="status" aria-live="polite"></div>
+
+<script src="lib/matter-fijo.js"></script>
+<script src="js/motor.js"></script>
+<script src="js/puzles.js"></script>
+<script src="js/dibujos.js"></script>
+<script src="js/sonido.js"></script>
+<script src="js/juego.js"></script>
+</body>
+</html>

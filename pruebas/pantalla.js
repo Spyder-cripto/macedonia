@@ -1,0 +1,198 @@
+/* Prueba en un móvil simulado (Chromium, pantalla táctil):
+   NODE_PATH=C:\Proyectos\_herramientas\pw\node_modules node pruebas/pantalla.js [carpeta de capturas] [url]
+   Sin url, sirve la carpeta él mismo en un puerto libre. */
+const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path');
+const RAIZ = path.join(__dirname, '..'), SALIDA = process.argv[2] || path.join(__dirname, 'capturas');
+fs.mkdirSync(SALIDA, { recursive: true });
+let bien = 0, mal = 0; const ok = (c, t) => { c ? bien++ : mal++; console.log((c ? '  bien  ' : '  MAL   ') + t); };
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+const servir = () => new Promise(si => {
+  const s = http.createServer((q, r) => {
+    const f = path.join(RAIZ, path.normalize(decodeURIComponent(q.url.split('?')[0])).replace(/[\\/]$/, '/index.html'));
+    fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'Content-Type': TIPOS[path.extname(f)] || 'application/octet-stream' }); r.end(e ? '' : d); });
+  }).listen(0, '127.0.0.1', () => si([s, `http://127.0.0.1:${s.address().port}/`]));
+});
+const espera = ms => new Promise(s => setTimeout(s, ms));
+
+(async () => {
+  const [srv, local] = process.argv[3] ? [null, process.argv[3]] : await servir();
+  const nav = await chromium.launch();
+  async function movil(w, h, dpr = 3, menu = '') {
+    const x = await nav.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr, isMobile: true, hasTouch: true, permissions: ['clipboard-read', 'clipboard-write'] });
+    const p = await x.newPage(); p.errores = [];
+    p.on('pageerror', e => p.errores.push(e.message)); p.on('console', m => { if (m.type() === 'error') p.errores.push(m.text()); });
+    p.on('response', r => { if (r.status() >= 400 && !/favicon/.test(r.url())) p.errores.push(r.status() + ' ' + r.url()); });
+    await p.goto(local); await p.waitForFunction(() => window.Macedonia); await espera(200);
+    if (menu !== 'menu') await p.tap('#bLibre');
+    p.cdp = await x.newCDPSession(p);
+    p.toque = (tipo, pts) => p.cdp.send('Input.dispatchTouchEvent', { type: tipo, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+    p.sitio = u => p.evaluate(u => { const r = document.getElementById('campo').getBoundingClientRect(); return [r.left + (u + Macedonia.BORDE) * Macedonia.escala, r.top + r.height * .5]; }, u);
+    return p;
+  }
+  const estado = p => p.evaluate(() => ({ n: Macedonia.partida.frutas.length, x: Macedonia.partida.frutas.map(a => a.cuerpo.position.x), puntos: Macedonia.partida.puntos, mira: Macedonia.mira, sc: [scrollX, scrollY, visualViewport.scale], fin: Macedonia.partida.fin }));
+
+  const dedo = async () => {
+  const p = await movil(390, 844);
+  let [x0, y0] = await p.sitio(200), [x1] = await p.sitio(90);
+  await p.toque('touchStart', [[x0, y0]]);
+  for (let i = 1; i <= 8; i++) { await p.toque('touchMove', [[x0 + (x1 - x0) * i / 8, y0 + 30 * i]]); await espera(16); }
+  let e = await estado(p); ok(e.n === 0 && Math.abs(e.mira - 90) < 2, 'arrastrar apunta y no suelta');
+  await espera(120); await p.screenshot({ path: SALIDA + '/1-apuntando.png' });
+  await p.toque('touchEnd', []); await espera(200);
+  e = await estado(p); ok(e.n === 1 && Math.abs(e.x[0] - 90) < 3, 'al levantar el dedo cae donde se apuntaba');
+  ok(e.sc.join() === '0,0,1', 'arrastrar no desplaza ni amplía la página');
+  [x0] = await p.sitio(300); await p.toque('touchStart', [[x0, y0]]); await p.toque('touchEnd', []); await espera(900); e = await estado(p); ok(e.n === 2, 'el toque dado en la pausa cae al terminar');
+  const pau = await p.evaluate(() => { const [a, b] = Macedonia.partida.frutas; return b.nace - a.nace; }); ok(pau >= 60, `entre dos lanzamientos pasan ${(pau / 120).toFixed(2)} s`);
+  await p.toque('touchStart', [[100, 300], [280, 560]]);
+  for (let i = 1; i <= 8; i++) { await p.toque('touchMove', [[100 - i * 8, 300 - i * 12], [280 + i * 8, 560 + i * 12]]); await espera(16); }
+  await p.toque('touchEnd', []); await espera(200); e = await estado(p); ok(e.sc.join() === '0,0,1', 'pellizcar con dos dedos no amplía la página');
+  const b = await p.evaluate(() => { const r = document.documentElement; return [r.scrollWidth <= innerWidth, r.scrollHeight <= innerHeight]; });
+  ok(b[0] && b[1], 'nada se sale de la pantalla');
+
+  await p.touchscreen.tap(x0, y0); await espera(40); await p.touchscreen.tap(x0, y0); await espera(200); e = await estado(p); ok(e.sc.join() === '0,0,1', 'doble toque no amplía la página');
+  ok(!p.errores.length, 'dedo: sin errores' + p.errores.join(' | '));
+  };
+  const partida = async () => {
+  const p = await movil(390, 844); let e;
+  await p.evaluate(() => Macedonia.nueva(3));
+  const t0 = Date.now(); let foto = 0;
+  while (Date.now() - t0 < 25000) {        // 25 s jugando con el dedo de verdad
+    const u = await p.evaluate(() => {
+      const P = Macedonia.partida, igual = P.frutas.filter(a => a.nivel === P.actual).sort((a, b) => a.cuerpo.position.y - b.cuerpo.position.y)[0];
+      return P.fin ? null : igual ? igual.cuerpo.position.x : 30 + Math.random() * 340;
+    });
+    if (u === null) break;
+    const [x, y] = await p.sitio(Math.max(5, Math.min(395, u)));
+    await p.toque('touchStart', [[x, y]]); await espera(60); await p.toque('touchEnd', []); await espera(480);
+    if (++foto === 25) await p.screenshot({ path: SALIDA + '/2-jugando.png' });
+  }
+  e = await estado(p); ok(e.puntos > 0, `jugando con el dedo suma puntos (${e.puntos})`);
+  await p.screenshot({ path: SALIDA + '/3-avanzada.png' });
+  // reinicio con pregunta
+  await p.tap('#bNueva'); await espera(300); ok(await p.isVisible('#pregunta'), 'el botón de reinicio pregunta si hay partida en marcha');
+  await p.screenshot({ path: SALIDA + '/4-pregunta.png' });
+  const n0 = await p.evaluate(() => Macedonia.partida.n); await espera(200); ok(n0 === await p.evaluate(() => Macedonia.partida.n), 'mientras pregunta, el juego está parado');
+  await p.tap('#bNo'); await espera(200); ok(await p.evaluate(() => Macedonia.partida.n) > n0, 'seguir jugando continúa');
+  // final: soltar siempre en el mismo sitio sin mirar
+  await p.evaluate(() => { const P = Macedonia.partida; while (!P.fin && P.n < 1e6) { if (P.listo()) P.soltar(P.azar() * 400); P.paso(); } });
+  await espera(1700); ok(await p.isVisible('#final'), 'aparece la pantalla final');
+  await p.screenshot({ path: SALIDA + '/5-final.png' });
+  const f = await p.evaluate(() => [+fPuntos.textContent, Macedonia.partida.puntos, +localStorage['macedonia.record']]);
+  ok(f[0] === f[1] && f[2] >= f[0], `puntos y récord bien guardados (${f.join(', ')})`);
+  await p.evaluate(() => { Object.defineProperty(navigator, 'share', { value: d => { window.compartido = d; return Promise.resolve(); }, configurable: true }); });
+  await p.tap('#bCompartir'); await espera(100); const co = await p.evaluate(() => window.compartido);
+  ok(co && co.text.includes(String(f[0])) && co.url, 'compartir: «' + (co && co.text) + '»');
+  await p.evaluate(() => Object.defineProperty(navigator, 'share', { value: undefined, configurable: true }));
+  await p.tap('#bCompartir'); await espera(200); ok((await p.evaluate(() => navigator.clipboard.readText())).includes(String(f[0])), 'sin «compartir», copia el texto');
+  await p.tap('#bOtra'); await espera(200); e = await estado(p); ok(!e.fin && e.puntos === 0 && !(await p.isVisible('#final')), 'jugar otra vez empieza de cero');
+  await p.tap('#bSonido'); await p.reload(); await espera(400); await p.tap('#bLibre');
+  ok(await p.getAttribute('#bSonido', 'aria-pressed') === 'true' && +(await p.textContent('#record')) === f[2], 'silencio y récord se recuerdan al volver');
+  ok(!p.errores.length, 'sin errores en la consola' + (p.errores.length ? ': ' + p.errores.join(' | ') : ''));
+
+  };
+  const sonidos = async () => {      // dos sandías, sonidos, avisos y teclado
+    const p = await movil(390, 844), r = 121;
+    await p.touchscreen.tap(195, 400);
+    ok(await p.waitForFunction(() => Sonido.estado === 'running', null, { timeout: 4000 }).then(() => true, () => false), 'el sonido despierta con el primer toque');
+    await p.evaluate(r => { const P = Macedonia.nueva(1) || Macedonia.partida; P._crear(10, r, 600 - r, r); P._crear(10, 400 - r, 470 - r, r); }, r);
+    await p.waitForFunction(() => Macedonia.partida.macedonias === 1, null, { timeout: 5000 }); await espera(650); await p.screenshot({ path: SALIDA + '/6-macedonia.png' });
+    const v = await p.evaluate(() => [Macedonia.partida.puntos, Macedonia.partida.frutas.length, Sonido.tocadas]);
+    ok(v[0] === 166 && v[1] === 0 && v[2] > 0, `dos sandías: desaparecen y dan ${v[0]} puntos, con sonido`);
+    await p.tap('#bSonido'); const a = await p.evaluate(() => Sonido.tocadas); const [x, y] = await p.sitio(200); await p.touchscreen.tap(x, y); await espera(1500);
+    ok(a === await p.evaluate(() => Sonido.tocadas), 'con el botón de silencio no suena nada');
+    await p.tap('#bNueva'); await espera(100); ok(await p.isVisible('#pregunta'), 'pregunta antes de reiniciar'); await p.tap('#bSi'); await espera(150);
+    ok(await p.evaluate(() => Macedonia.partida.puntos === 0 && pregunta.hidden), 'el reinicio empieza de cero');
+    // peligro: la fruta que se queda arriba parpadea antes de acabar
+    await p.evaluate(() => { Macedonia.nueva(4); const P = Macedonia.partida; while (!P.fin && !(P.peligro > .2)) { if (P.listo()) P.soltar(P.azar() * 400); P.paso(); } });
+    await p.waitForFunction(() => Macedonia.partida.peligro > .5 || Macedonia.partida.fin, null, { timeout: 9000 }); await p.screenshot({ path: SALIDA + '/7-peligro.png' });
+    ok(!p.errores.length, 'macedonia y sonido: sin errores' + p.errores.join(' | '));
+  };
+  const guardada = async () => {      // se cierra a medias y se sigue por donde iba; cadenas; gelatina
+    const p = await movil(390, 844, 2), lee = () => p.evaluate(() => { const P = Macedonia.partida; return JSON.stringify([P.puntos, P.cola, P._estado().map(f => f.map(Math.round)), P.azar.va()]); });
+    await p.evaluate(() => { Macedonia.nueva(3); const P = Macedonia.partida; for (let i = 0; i < 3000; i++) { if (P.listo() && i % 150 === 0 && i < 2400) P.soltar(P.azar() * 400); P.paso(); } });
+    await p.tap('#bMenu'); const a = await lee(); await p.reload(); await p.waitForFunction(() => window.Macedonia); await espera(300);
+    ok(/Sigue/.test(await p.textContent('#mLibre')), 'al volver, el menú ofrece seguir: «' + await p.textContent('#mLibre') + '»'); await p.screenshot({ path: SALIDA + '/10-seguir.png' });
+    ok(a === await lee(), 'la partida guardada vuelve igual: frutas, cola, puntos y sorteo');
+    await p.tap('#bMenu', { timeout: 500 }).catch(() => { }); await p.tap('#bReto'); await espera(200); const [x, y] = await p.sitio(200); await p.touchscreen.tap(x, y); await espera(900); await p.tap('#bMenu'); await p.tap('#bLibre'); await espera(150);
+    ok(await p.evaluate(v => Macedonia.partida.puntos === v, JSON.parse(a)[0]), 'pasar por el reto no pierde la partida libre');
+    await p.evaluate(() => { Macedonia.nueva(1); const P = Macedonia.partida; P._poner([2, 200, 572, 0]); P._poner([3, 200 + 28 + 36, 565, 0]); P._poner([4, 335, 557, 0]); P.cola[0] = 2; P.soltar(200); window.def = 0; window.cad = 0; const m = () => { for (const f of Macedonia.partida.frutas) def = Math.max(def, Math.abs(f.ap || 0), Math.abs(f.ps || 0)); requestAnimationFrame(m); }; m(); });
+    await p.waitForFunction(() => Macedonia.partida.fusiones >= 2, null, { timeout: 6000 }).catch(() => { }); await espera(60); await p.screenshot({ path: SALIDA + '/11-cadena.png' });
+    const d = await p.evaluate(() => [Macedonia.partida.fusiones, def]); ok(d[0] >= 2, 'las cadenas salen: ' + d[0] + ' fusiones con un lanzamiento'); ok(d[1] > .05 && d[1] < .35, 'las frutas se aplastan y tiemblan (hasta un ' + Math.round(d[1] * 100) + ' %)');
+    await p.waitForTimeout(3500); ok(await p.evaluate(() => Macedonia.partida.frutas.every(f => !f.ap && !f.ps)), 'y vuelven a su forma'); ok(!p.errores.length, 'guardar y cadenas: sin errores ' + p.errores.join(' | '));
+  };
+  const ayudas = async ([w, h]) => {      // las cuatro ayudas, con el dedo
+    const p = await movil(w, h, 2), n = () => p.evaluate(() => Macedonia.partida.frutas.map(f => f.nivel).sort((a, b) => a - b).join()), q = k => p.evaluate(k => Macedonia.partida.ayudas[k], k), nom = `${w}×${h}: `;
+    const toca = async nivel => { const [x, y] = await p.evaluate(k => { const f = Macedonia.partida.frutas.find(f => f.nivel === k).cuerpo.position, r = campo.getBoundingClientRect(); return [r.left + (f.x + Macedonia.BORDE) * Macedonia.escala, r.top + f.y * Macedonia.escala]; }, nivel); await p.touchscreen.tap(x, y); await espera(250); };
+    await p.evaluate(() => { Macedonia.nueva(2); const P = Macedonia.partida; for (const f of [[10, 125, 478, 0], [7, 322, 524, .2], [4, 260, 400, 0], [0, 230, 585, 0], [1, 340, 420, 0], [2, 60, 330, 0]]) P._poner(f); }); await espera(900);
+    await p.tap('#bBomba'); await espera(150); ok(/Te faltan 1\.000/.test(await p.textContent('#aviso')) && await q('bomba') === 0, nom + 'sin ayudas, explica cómo se gana: «' + await p.textContent('#aviso') + '»');
+    await p.screenshot({ path: `${SALIDA}/a0-${w}.png` });
+    await p.evaluate(() => { const P = Macedonia.partida; P._suma(1000); P._suma(1000); P._gana('agitar'); P._gana('mejorar'); P._gana('mejorar'); }); await espera(350); await p.screenshot({ path: `${SALIDA}/a1-${w}.png` });
+    const pts = await p.evaluate(() => Macedonia.partida.puntos), a = await n();
+    await p.tap('#bBomba'); await espera(200); const n0 = await p.evaluate(() => Macedonia.partida.n); await espera(250); ok(n0 === await p.evaluate(() => Macedonia.partida.n), nom + 'mientras se elige fruta, la caja espera'); await p.screenshot({ path: `${SALIDA}/a2-${w}.png` });
+    await p.tap('#bBomba'); await espera(100); ok(await q('bomba') === 2 && await n() === a, nom + 'cancelar no gasta la bomba');
+    await p.tap('#bBomba'); await toca(4); ok(!(await n()).split(',').includes('4') && await q('bomba') === 1, nom + 'bomba: al tocar la naranja, desaparece'); await p.screenshot({ path: `${SALIDA}/a3-${w}.png` });
+    await espera(700); await p.tap('#bMejorar'); await espera(150); await p.screenshot({ path: `${SALIDA}/a4-${w}.png` }); await toca(10); ok(await q('mejorar') === 2, nom + 'mejorar: tocar la sandía no hace nada'); await toca(7); ok((await n()).split(',').includes('8') && await q('mejorar') === 1, nom + 'mejorar: el coco pasa a fruta del dragón');
+    await espera(600); await p.tap('#bPequenas'); await espera(200); ok(!/(^|,)[01](,|$)/.test(await n()) && await q('pequenas') === 0, nom + 'pequeñas: fuera cereza y arándano'); await p.screenshot({ path: `${SALIDA}/a5-${w}.png` });
+    await p.tap('#bAgitar'); await espera(450); await p.screenshot({ path: `${SALIDA}/a6-${w}.png` }); ok(await p.evaluate(() => Macedonia.partida.sacudida > 0 && !Macedonia.partida.listo()), nom + 'agitar: la caja se sacude y no deja soltar'); await espera(1600);
+    ok(await p.evaluate(() => Macedonia.partida.puntos) === pts && await p.evaluate(() => Macedonia.partida.sacudida === 0), nom + 'ninguna ayuda suma puntos');
+    const cabe = await p.evaluate(() => [...document.querySelectorAll('.ayuda')].every(b => b.scrollWidth <= b.clientWidth && b.getBoundingClientRect().height >= 44)); ok(cabe, nom + 'los cuatro botones caben con su texto');
+    await p.evaluate(() => Macedonia.empezar('reto')); const r1 = await p.isVisible('#ayudas'); await p.evaluate(() => Macedonia.abrirPuzle(0)); ok(!r1 && !(await p.isVisible('#ayudas')) && await p.evaluate(() => Macedonia.partida.ayudas === null), nom + 'en el reto y en los puzles no hay ayudas');
+    ok(!p.errores.length, nom + 'ayudas sin errores ' + p.errores.join(' | '));
+  };
+  const reto = async () => {
+    const lee = p => p.evaluate(() => { const P = Macedonia.partida, L = []; for (let i = 0; i < 30; i++) { L.push(P.actual); P.cola.shift(); P.cola.push(P._sorteo()); } return L.join(''); });
+    const a = await movil(390, 844, 2, 'menu'), b = await movil(360, 640, 2, 'menu');
+    ok(await a.isVisible('#menu') && !(await a.isVisible('#bSeguir')), 'al entrar sale el menú'); await a.screenshot({ path: SALIDA + '/8-menu.png' });
+    await a.tap('#bReto'); await b.tap('#bReto'); ok(await lee(a) === await lee(b), 'reto diario: dos móviles reciben las mismas frutas');
+    await a.evaluate(() => { Macedonia.nueva(); const P = Macedonia.partida; while (!P.fin) { if (P.listo()) P.soltar((P.n * 7) % 400); P.paso(); } }); await espera(1700); await a.screenshot({ path: SALIDA + '/9-reto.png' });
+    const v = await a.evaluate(() => [Macedonia.partida.puntos, localStorage['macedonia.reto'], localStorage['macedonia.record'], fTitulo.textContent]);
+    ok(v[1].endsWith(' ' + v[0]) && v[2] === undefined, `el reto guarda su marca aparte del récord (${v[1]})`);
+    await a.evaluate(() => { Object.defineProperty(navigator, 'share', { value: d => { window.compartido = d; return Promise.resolve(); }, configurable: true }); }); await a.tap('#bCompartir'); await espera(80);
+    const c = await a.evaluate(() => compartido); ok(/\d\d\/\d\d\/20\d\d/.test(c.text) && c.text.includes(v[0]) && c.url.endsWith('#reto'), 'compartir el reto lleva fecha, puntos y enlace: «' + c.text.replace(/\n/g, ' / ') + '»');
+    await b.goto(c.url); await b.reload(); await espera(300); ok(await b.evaluate(() => Macedonia.modo) === 'reto', 'el enlace compartido abre el reto');
+    ok(!a.errores.length && !b.errores.length, 'reto: sin errores ' + a.errores.concat(b.errores).join(' | '));
+  };
+  const puzles = async (desde, hasta, w, h) => {      // resuelve cada puzle con el dedo, siguiendo las pistas
+    const p = await movil(w, h, 2, 'menu'), Z = require('../js/puzles.js');
+    for (let k = desde; k < hasta; k++) {
+      await p.evaluate(k => Macedonia.abrirPuzle(k), k); await espera(150); await p.screenshot({ path: `${SALIDA}/z${k + 1}.png` });
+      if (k === desde) { for (let i = 0; i < Z[k].sol.length * 2; i++) { await p.tap('#bPista'); if (i === 1) { await espera(300); await p.screenshot({ path: `${SALIDA}/z-pista-${w}.png` }); } } ok((await p.textContent('#bPista')).endsWith(`${Z[k].sol.length * 2}/${Z[k].sol.length * 2}`), `puzle ${k + 1}: las pistas salen de una en una`); }
+      for (const [i, s] of Z[k].sol.entries()) {
+        const [x, y] = await p.sitio(s); await p.touchscreen.tap(x, y); await p.waitForFunction(q => Macedonia.partida.pasados.length === q, i + 1, { timeout: 4000 });
+        if (k === desde && !i) { await p.waitForFunction(() => Macedonia.partida.quieta, null, { timeout: 15000 }); await p.tap('#bDeshacer'); ok(await p.evaluate(() => JSON.stringify(Macedonia.partida._estado())) === JSON.stringify(Z[k].caja), `puzle ${k + 1}: deshacer deja la caja como estaba`); await p.touchscreen.tap(x, y); await espera(200); }
+        await p.waitForFunction(() => Macedonia.partida.quieta || Macedonia.partida.fin, null, { timeout: 15000 });
+      }
+      ok(await p.evaluate(() => Macedonia.partida.logrado), `puzle ${k + 1}: resuelto con el dedo en ${w}×${h}`);
+    }
+    await espera(1200); await p.screenshot({ path: `${SALIDA}/z-ganado-${w}.png` });
+    if (!desde) { await p.evaluate(() => { Macedonia.abrirPuzle(3); const P = Macedonia.partida; while (!P.fin) { if (P.listo()) P.soltar(P.pasados.length % 2 ? 390 : 10); P.paso(); } }); await espera(1300);
+      { ok((await p.textContent('#bOtra')) === 'Deshacer la última', 'si no sale, deja deshacer la última'); await p.screenshot({ path: SALIDA + '/z-fallo.png' }); await p.tap('#bOtra'); await espera(100); ok(await p.evaluate(() => Macedonia.partida.listo()), 'y se puede seguir'); } }
+    ok((await p.evaluate(() => localStorage['macedonia.puzles'])).split(',').length === hasta - desde, 'los puzles resueltos se recuerdan'); ok(!p.errores.length, 'puzles: sin errores ' + p.errores.join(' | '));
+  };
+  const sinRed = async () => {
+    const p = await movil(390, 844, 2, 'menu'); await p.evaluate(() => navigator.serviceWorker.ready); await espera(1500);
+    await p.context().setOffline(true); await p.reload(); await espera(600); await p.tap('#bLibre'); const [x, y] = await p.sitio(200); await p.touchscreen.tap(x, y); await espera(500);
+    ok(await p.evaluate(() => Macedonia.partida.frutas.length === 1 && document.fonts.check('16px "Press Start 2P"')), 'sin conexión se abre, se juega y conserva las letras');
+  };
+  const tamano = async ([w, h]) => {
+    const q = await movil(w, h, 2);
+    await q.evaluate(() => { const P = Macedonia.partida; for (let i = 0; i < 1800 && !P.fin; i++) { if (P.listo() && i % 80 === 0) P.soltar(P.azar() * 400); P.paso(); } });
+    await espera(250); await q.screenshot({ path: `${SALIDA}/t-${w}x${h}.png` });
+    const m = await q.evaluate(() => { const r = campo.getBoundingClientRect(); return [r.left >= -.5 && r.right <= innerWidth + .5 && r.bottom <= innerHeight + .5, Math.round(r.width), Math.round(r.height)]; });
+    ok(m[0] && !q.errores.length, `${w}×${h}: el campo cabe entero (${m[1]}×${m[2]})`); await q.context().close();
+  };
+  const m = require('../js/puzles.js').length >> 1, parte = process.env.PARTE || 'abcd';    // PARTE=a, b, c o d para pasar solo un trozo
+  if (parte.includes('a')) await Promise.all([dedo(), partida(), sonidos(), reto(), guardada()]);
+  if (parte.includes('b')) await Promise.all([puzles(0, m, 390, 844), puzles(m, 2 * m, 320, 568), sinRed()]);
+  if (parte.includes('d')) await Promise.all([ayudas([390, 844]), ayudas([320, 568])]);
+  if (parte.includes('c')) { // ritmo, a solas: aquí no hay tarjeta gráfica, así que es peor que un móvil corriente
+    const p = await movil(390, 844);
+    await p.evaluate(() => { const P = Macedonia.partida; for (let i = 0; i < 4500 && !P.fin; i++) { if (P.listo() && i % 80 === 0) P.soltar(P.azar() * 400); P.paso(); } });
+    await espera(5000);
+    const v = await p.evaluate(() => new Promise(si => { let n = 0, t0 = performance.now(), n0 = Macedonia.partida.n; (function f() { if (++n < 90) requestAnimationFrame(f); else { const t = performance.now() - t0; si([90000 / t, (Macedonia.partida.n - n0) / t * 1000, campo.width]); } })(); }));
+    ok(v[0] > 35, `sin gráfica dibuja a ${v[0].toFixed(0)} imágenes por segundo (lienzo de ${v[2]} puntos)`); ok(Math.abs(v[1] - 120) < 4, `la física sigue a su paso: ${v[1].toFixed(0)} por segundo`);
+    await p.context().close();
+  }
+  if (parte.includes('c')) await Promise.all([[320, 568], [360, 640], [375, 635], [412, 915], [768, 1024], [1280, 720]].map(tamano));
+  console.log(`\n${bien} bien, ${mal} mal`); await nav.close(); if (srv) srv.close(); process.exit(mal ? 1 : 0);
+})();
