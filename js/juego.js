@@ -67,7 +67,7 @@
   let cadena = 0, ultimaFusion = -9, latido = 0;
 
   /* ---------- modos: libre, reto diario y puzles ---------- */
-  const hoy = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); };
+  const hoy = (d = new Date()) => { const z = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); };
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
   const enLetra = f => +f.slice(8) + ' de ' + MESES[+f.slice(5, 7) - 1], enCifra = f => f.slice(8) + '/' + f.slice(5, 7) + '/' + f.slice(0, 4);
   const mejorDe = f => { const [d, p] = guarda.lee('reto', '').split(' '); return d === f ? +p || 0 : 0; };
@@ -76,33 +76,76 @@
   /* ---------- las cinco mejores partidas libres, en este teléfono ---------- */
   const PUESTOS = 5, LETRAS = 20;          // cuántas se guardan y cuánto puede medir el nombre
   const limpio = t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, LETRAS);
+  let todos = [], alDia = false, enviando = false; try { todos = Nube.limpia(JSON.parse(guarda.lee('todos', '[]'))); } catch (e) { }      // la tabla común, tal como estaba la última vez
+  const azar = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => (b % 36).toString(36)).join('');
+  let yo = guarda.lee('yo', ''); if (!/^[a-z0-9]{10}$/.test(yo)) guarda.pon('yo', yo = azar(10));   // matrícula al azar de este teléfono; cada partida lleva detrás la suya
   let mejores = [], apunte = null;         // apunte: la fila de la partida que acaba de terminar
   function leeMejores() {
     let L = null; try { L = JSON.parse(guarda.lee('mejores', 'null')); } catch (e) { }
-    mejores = (Array.isArray(L) ? L : []).filter(a => a && a.p > 0 && isFinite(a.p)).map(a => ({ p: Math.floor(a.p), n: limpio(a.n), f: /^\d{4}-\d\d-\d\d$/.test(a.f) ? a.f : '', m: FRUTAS[a.m] ? a.m : -1 })).sort((a, b) => b.p - a.p).slice(0, PUESTOS);
+    mejores = (Array.isArray(L) ? L : []).filter(a => a && a.p > 0 && isFinite(a.p)).map(a => ({ p: Math.floor(a.p), n: limpio(a.n), f: /^\d{4}-\d\d-\d\d$/.test(a.f) ? a.f : '', m: FRUTAS[a.m] ? a.m : -1, e: limpio(a.e), g: /^[a-z0-9]{6}$/.test(a.g) ? a.g : azar(6) })).sort((a, b) => b.p - a.p).slice(0, PUESTOS);
     const viejo = parseInt(guarda.lee('record', '0'), 10) || 0, g = guardadaDe('libre');       // quien ya jugaba conserva su récord
-    if (!Array.isArray(L) && viejo > 0 && !(g && g.puntos >= viejo)) { mejores = [{ p: viejo, n: '', f: '', m: -1 }]; guardaMejores(); }
+    if (!Array.isArray(L) && viejo > 0 && !(g && g.puntos >= viejo)) { mejores = [{ p: viejo, n: '', f: '', m: -1, e: '', g: azar(6) }]; guardaMejores(); }
   }
   const guardaMejores = () => guarda.pon('mejores', JSON.stringify(mejores));
   function apunta(P) {                     // la mete en su puesto; si no llega a las cinco mejores, devuelve null
     if (!P.puntos || (mejores.length >= PUESTOS && P.puntos <= mejores[PUESTOS - 1].p)) return null;
-    const a = { p: P.puntos, n: limpio(guarda.lee('nombre', '')), f: hoy(), m: P.macedonias ? ULTIMA : Math.max(P.mayor, ...P.frutas.map(f => f.nivel)) };
+    const a = { g: azar(6), e: '', p: P.puntos, n: limpio(guarda.lee('nombre', '')), f: hoy(), m: P.macedonias ? ULTIMA : Math.max(P.mayor, ...P.frutas.map(f => f.nivel)) };
     let i = mejores.findIndex(b => b.p < a.p); if (i < 0) i = mejores.length; mejores.splice(i, 0, a); mejores.length = Math.min(PUESTOS, mejores.length); guardaMejores(); return a;
   }
+  /* ---------- la tabla común: la ven todos los que juegan ---------- */
+  const laBuena = a => a.n && !mejores.some(b => b !== a && b.n.toLowerCase() === a.n.toLowerCase() && (b.p > a.p || (b.p === a.p && mejores.indexOf(b) < mejores.indexOf(a))));
+  async function sincroniza() {            // manda lo que falte y trae la tabla; sin red, se queda para otro momento
+    if (!Nube.activa || enviando) return; enviando = true;
+    try {
+      for (let a; (a = mejores.find(b => b.n && b.e !== b.n && (b.e || laBuena(b))));) { const n = a.n; await Nube.manda({ ...a, n, j: yo + a.g }); a.e = n; guardaMejores(); }
+      todos = await Nube.lee(); guarda.pon('todos', JSON.stringify(todos)); alDia = true;
+    } catch (e) { alDia = false; }
+    enviando = false; repinta();
+  }
+  function clasifica() {                   // la común, con lo de este teléfono ya puesto aunque aún no haya llegado
+    const L = todos.concat(mejores.filter(a => a.n).map(a => ({ ...a, j: yo + a.g, t: a.e === a.n ? 0 : 9e15 }))), R = Nube.resume(L); let k = -1;
+    if (apunte) { const j = yo + apunte.g; k = R.findIndex(a => a.j === j); if (k < 0 && !apunte.n) { k = R.findIndex(a => a.p < apunte.p); if (k < 0) k = R.length; R.splice(k, 0, { ...apunte, j }); } }
+    return { R, k };
+  }
+  function pintaTodos(caja, firma) {
+    const { R, k } = clasifica(), filas = Array.from({ length: PUESTOS }, (_, i) => R[i] ? { a: R[i], i } : { i });
+    if (firma && apunte && (k < 0 || k >= PUESTOS)) filas.push({ a: apunte, i: k, mia: true }); else if (firma && k >= 0) filas[k].mia = true;
+    pintaFilas(caja, filas.map(f => f.mia ? { ...f, firma: apunte } : f), !firma);
+  }
+  function repinta() {
+    const esc = document.activeElement; if (esc && esc.classList.contains('nombre')) return;       // no se toca mientras se escribe
+    if (!$('final').hidden && !$('tabla').hidden) pintaFinal(); if (!$('menu').hidden && !$('mMejores').hidden) pintaPestana();
+  }
+  function pintaFinal() {
+    if (!Nube.activa) return pintaMejores($('tabla'), apunte); pintaTodos($('tabla'), true); $('tNota').hidden = !apunte;
+    if (!apunte) return; const k = clasifica().k + 1, f = $('fRecord'), rec = partida.puntos > recordAntes ? '¡Nuevo récord! ' : '';
+    if (k > 0) f.textContent = k === 1 ? '¡La mejor puntuación de todos!' : rec + (k <= PUESTOS ? '¡Puesto ' + k + ' entre todos!' : 'Puesto ' + k + ' entre todos');
+  }
+  let pestana = 'todos';
+  function pintaPestana() {
+    const t = Nube.activa && pestana === 'todos'; $('pestanas').hidden = !Nube.activa;
+    for (const [id, si] of [['bTodos', t], ['bAqui', !t]]) $(id).setAttribute('aria-pressed', si);
+    $('mCual').textContent = !t ? 'Partidas libres jugadas en este teléfono.' : alDia ? 'Partidas libres de todos los que juegan.' : enviando ? 'Buscando las puntuaciones…' : 'Sin conexión: así estaba la última vez.';
+    if (t) pintaTodos($('tablaMenu'), false); else pintaMejores($('tablaMenu'), null, true);
+  }
+
   function pintaMejores(caja, mia, con) {   // «mia»: la fila que se puede firmar; «con»: con la fecha
+    pintaFilas(caja, Array.from({ length: PUESTOS }, (_, i) => { const a = mejores[i]; return a ? { a, i, mia: a === mia, firma: a === mia || (con && Nube.activa && !a.n) ? a : null } : { i }; }), con);
+  }
+  function pintaFilas(caja, filas, con) {
     const el = (t, clase, txt) => { const e = document.createElement(t); if (clase) e.className = clase; if (txt !== undefined) e.textContent = txt; return e; };
-    caja.replaceChildren(...Array.from({ length: PUESTOS }, (_, i) => {
-      const a = mejores[i], li = el('li', a ? (a === mia ? 'mia' : '') : 'libre'), num = el('i', 'p' + (i + 1), i + 1), cv = el('canvas'); num.setAttribute('aria-label', 'Puesto ' + (i + 1)); cv.setAttribute('aria-hidden', 'true');
+    caja.replaceChildren(...filas.map(({ a, i, mia, firma }) => {
+      const li = el('li', !a ? 'libre' : mia ? 'mia' : a.j && a.j.startsWith(yo) && caja.id === 'tablaMenu' ? 'tuya' : ''), num = el('i', i >= 0 && i < PUESTOS ? 'p' + (i + 1) : 'px', i < 0 ? '·' : i > 98 ? '…' : i + 1), cv = el('canvas'); num.setAttribute('aria-label', 'Puesto ' + (i + 1)); cv.setAttribute('aria-hidden', 'true');
       let quien;
-      if (a && a === mia) {
-        quien = el('input'); quien.id = 'nombre'; quien.maxLength = LETRAS; quien.value = a.n; quien.placeholder = 'Tu nombre'; quien.autocomplete = 'off'; quien.spellcheck = false; quien.enterKeyHint = 'done'; quien.setAttribute('autocapitalize', 'words'); quien.setAttribute('aria-label', 'Tu nombre para el puesto ' + (i + 1));
-        quien.oninput = () => { a.n = limpio(quien.value); guarda.pon('nombre', a.n); guardaMejores(); marcador(); };
+      if (firma) {
+        quien = el('input', 'nombre'); if (mia) quien.id = 'nombre'; quien.maxLength = LETRAS; quien.value = firma.n; quien.placeholder = 'Pon tu nombre'; quien.autocomplete = 'off'; quien.spellcheck = false; quien.enterKeyHint = 'done'; quien.setAttribute('autocapitalize', 'words'); quien.setAttribute('aria-label', 'Tu nombre para el puesto ' + (i + 1));
+        quien.oninput = () => { firma.n = limpio(quien.value); guarda.pon('nombre', firma.n); guardaMejores(); marcador(); };
         quien.onkeydown = ev => { if (ev.key === 'Enter' && !ev.isComposing) quien.blur(); };
-        quien.onblur = () => { quien.value = a.n; scrollTo(0, 0); };
-      } else { quien = el('span', '', a ? a.n || 'Tú' : 'Libre'); if (con && a && a.f) quien.append(el('small', '', enLetra(a.f))); }
+        quien.onblur = () => { quien.value = firma.n; scrollTo(0, 0); setTimeout(() => { repinta(); sincroniza(); }, 400); };      // con pausa: si se ha tocado un botón, que no se mueva
+      } else { quien = el('span', '', a ? a.n || 'Tú' : 'Libre'); const f = a && (a.f || (a.t > 0 && a.t < 9e15 ? hoy(new Date(a.t)) : '')); if (con && f) quien.append(el('small', '', enLetra(f))); }
       li.append(num, cv, quien, el('b', '', a ? enMiles(a.p) : '—')); return li;
     }));
-    [...caja.querySelectorAll('canvas')].forEach((cv, i) => { const a = mejores[i]; if (a && a.m >= 0) pintaSuelto(cv, a.m, .84); });
+    [...caja.querySelectorAll('canvas')].forEach((cv, i) => { const a = filas[i].a; if (a && a.m >= 0) pintaSuelto(cv, a.m, .84); });
   }
 
   /* La partida libre y el reto se guardan solos: si se cierra el juego, luego se sigue por donde iba. */
@@ -115,7 +158,7 @@
   }
 
   function empezar(m, semilla, seguir) {
-    if (partida && modo === 'libre' && m === 'libre' && !seguir && !partida.fin) apunta(partida);      // la que se deja a medias también cuenta
+    if (partida && modo === 'libre' && m === 'libre' && !seguir && !partida.fin && apunta(partida)) sincroniza();      // la que se deja a medias también cuenta
     guardar(); apunte = null;
     clearTimeout(relojFinal);
     modo = m; vistas = 0; tiros = [];
@@ -135,7 +178,7 @@
   }
   const nueva = semilla => empezar(modo, semilla);
   function abrirPuzle(i) { nPuzle = i; empezar('puzle'); }
-  function verMejores() { verMenu(); $('mModos').hidden = true; $('mMejores').hidden = false; pintaMejores($('tablaMenu'), null, true); }
+  function verMejores() { verMenu(); $('mModos').hidden = true; $('mMejores').hidden = false; pintaPestana(); sincroniza(); pintaPestana(); }
   function verMenu(lista, inicio) {
     guardar(); if (eligiendo) dejaDeElegir();
     parado = true; dedo = null; ultimaVez = T; apuntando = false; pendiente = false;
@@ -143,7 +186,7 @@
     const f = hoy(), m = mejorDe(f), h = hechos();
     $('bSeguir').hidden = inicio || partida.fin || !(partida.fusiones || partida.pasados.length || (partida.frutas.length && !partida.puzle));
     const gl = guardadaDe('libre'), gr = guardadaDe('reto'); const top = mejores.length ? enMiles(mejores[0].p) : ''; $('mLibre').textContent = gl ? 'Sigue: ' + enMiles(gl.puntos) + ' puntos' + (top ? ' · récord: ' + top : '') : top ? 'Récord: ' + top : 'A por tu primer récord';
-    $('bMejores').hidden = !mejores.length;
+    $('bMejores').hidden = !mejores.length && !Nube.activa;
     $('mReto').textContent = enLetra(f) + (gr ? ' · sigue: ' + gr.puntos + ' puntos' : m ? ' · tu mejor: ' + m : ''); $('mPuzles').textContent = h.size + ' de ' + PUZLES.length + ' resueltos';
     $('rejilla').replaceChildren(...PUZLES.map((z, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = i + 1; b.setAttribute('aria-label', 'Puzle ' + (i + 1) + (h.has(i + 1) ? ', resuelto' : '')); if (h.has(i + 1)) b.className = 'hecho'; b.onclick = () => abrirPuzle(i); return b; }));
     for (const cv of document.querySelectorAll('[data-fruta]')) pintaSuelto(cv, +cv.dataset.fruta, .82);
@@ -256,16 +299,16 @@
     pendiente = false; dedo = null; apuntando = false;
     $('fTitulo').textContent = o.titulo; $('fMayor').textContent = o.texto; $('fPuntos').textContent = o.puntos === undefined ? '' : o.puntos; $('fPuntos').hidden = o.puntos === undefined;
     $('fRecord').textContent = o.pie || ''; $('fRecord').hidden = !o.pie; $('fRecord').classList.toggle('bien', !!o.bien);
-    $('final').classList.toggle('contabla', !!o.tabla); $('tabla').hidden = !o.tabla;
+    $('final').classList.toggle('contabla', !!o.tabla); $('tabla').hidden = !o.tabla; $('tNota').hidden = true;
     $('bOtra').textContent = o.boton; $('bOtra').onclick = o.hacer; $('bCompartir').hidden = !o.compartir; alCompartir = o.compartir || '';
     $('bMas').textContent = o.mas || 'Menú'; $('bMas').onclick = o.hacerMas || (() => verMenu());
-    relojFinal = setTimeout(() => { $('final').hidden = false; dibujada = o.fruta; dibujoCara = o.cara; pintaSuelto($('fFruta'), dibujada, .8, dibujoCara); if (o.tabla) pintaMejores($('tabla'), apunte); $('bOtra').focus({ preventScroll: true }); }, o.tarda || 1300);
+    relojFinal = setTimeout(() => { $('final').hidden = false; dibujada = o.fruta; dibujoCara = o.cara; pintaSuelto($('fFruta'), dibujada, .8, dibujoCara); if (o.tabla) pintaFinal(); $('bOtra').focus({ preventScroll: true }); }, o.tarda || 1300);
   }
   function acabar() {
     guardar(); vibra([80, 60, 120]);
     const p = partida.puntos, nuevo = p > recordAntes, reto = modo === 'reto';
     const m = Math.max(partida.mayor, ...partida.frutas.map(a => a.nivel)), v = partida.macedonias;
-    if (!reto) { apunte = apunta(partida); marcador(); } const puesto = mejores.indexOf(apunte) + 1;
+    if (!reto) { apunte = apunta(partida); marcador(); sincroniza(); } const puesto = mejores.indexOf(apunte) + 1;
     Sonido.tocar(nuevo ? 'record' : puesto ? 'premio' : 'fin'); if (nuevo) papelillos(5);
     const macedonias = v === 1 ? 'una Macedonia' : v + ' Macedonias', logro = v ? '¡Has preparado ' + macedonias + '!' : 'Tu fruta más grande: ' + FRUTAS[m].nombre.toLowerCase();
     cartel({
@@ -531,6 +574,7 @@
   $('bLibre').onclick = () => sigue('libre'); $('bReto').onclick = () => sigue('reto');
   function sigue(m) { if (modo === m && !partida.fin && !(m === 'reto' && fecha !== hoy())) { $('menu').hidden = true; parado = false; } else empezar(m, undefined, true); }
   $('bPuzles').onclick = () => verMenu(true); $('bVolver').onclick = $('bVolver2').onclick = () => verMenu(); $('bMejores').onclick = verMejores;
+  $('bTodos').onclick = () => { pestana = 'todos'; pintaPestana(); }; $('bAqui').onclick = () => { pestana = 'aqui'; pintaPestana(); }; addEventListener('online', sincroniza);
   for (const k in AYUDAS) $(AYUDAS[k][0]).onclick = () => pulsaAyuda(k);
   $('bPista').onclick = pista; $('bDeshacer').onclick = deshacer;
   let quita = 0;
@@ -554,7 +598,7 @@
   new ResizeObserver(medir).observe($('hueco'));
   document.addEventListener('visibilitychange', () => { if (document.hidden) { guardar(); Sonido.callar(); } else if (!Sonido.mudo) Sonido.despertar(); });
   // un enlace compartido lleva directo a su reto o a su puzle; si no, se abre el menú
-  leeMejores();
+  leeMejores(); sincroniza();
   const va = location.hash.match(/^#(reto|puzle=(\d+))$/), num = va && va[2] ? +va[2] : 0;
   if (va && va[1] === 'reto') empezar('reto', undefined, true); else if (num >= 1 && num <= PUZLES.length) abrirPuzle(num - 1); else { empezar('libre', undefined, true); verMenu(false, true); }
   addEventListener('pagehide', guardar); addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('mMejores').hidden) verMenu(); });

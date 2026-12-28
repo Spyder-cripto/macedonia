@@ -13,7 +13,8 @@ Física con Matter.js 0.20.0 (licencia MIT, en `lib/`). Para GitHub Pages basta 
 - `js/dibujos.js`: frutas, caras, caja y paisaje, pintados por código. `CARACTER` es la cara de cada fruta en reposo. `?estilo=circulos` enseña la fase 1.
 - `js/sonido.js`: sonidos hechos con WebAudio.
 - `js/juego.js`: pantalla, modos, dedo, marcador, gestos, gelatina (el aplastado es solo dibujo), cadenas, vibración y partida guardada.
-- Las 5 mejores puntuaciones (solo partida libre) se guardan en el teléfono, en `macedonia.mejores`, con nombre de hasta 20 caracteres (`PUESTOS` y `LETRAS`, en `js/juego.js`). También cuenta la partida que se reinicia a medias. No hay tabla común en internet.
+- Las 5 mejores puntuaciones (solo partida libre) se guardan en el teléfono, en `macedonia.mejores`, con nombre de hasta 20 caracteres (`PUESTOS` y `LETRAS`, en `js/juego.js`). También cuenta la partida que se reinicia a medias. 
+- `js/nube.js`: tabla común de todos los que juegan. Con `SITIO` vacío está apagada. Cómo se monta: `servidor/LEEME.md`.
 - `sw.js`: juego sin conexión. Si se añade un fichero, ponerlo en su lista y cambiar el número de `CAJON`.
 - `lib/matter-fijo.js`: Matter.js con seno y coseno propios, para que un puzle salga igual en todos los navegadores (`node pruebas/montar-lib.js`).
 
@@ -23,7 +24,8 @@ Pruebas:
 - `node pruebas/motor.js 21`: reglas y partidas automáticas.
 - `node pruebas/viveza.js '{}' '{"rebote":0.3}'`: cuánto botan, ruedan y empujan las frutas, comparando ajustes.
 - `node pruebas/puzles.js`: los diez puzles y el reto diario.
-- `node pruebas/pantalla.js`: móvil simulado (necesita Playwright en `NODE_PATH`; `PARTE=a`, `b`, `c`, `d` o `e` pasa solo un trozo; `d` son las ayudas y `e`, las mejores puntuaciones).
+- `node pruebas/reglas.js`: intenta saltarse las reglas del servidor de verdad (no deja nada escrito).
+- `node pruebas/pantalla.js`: móvil simulado (necesita Playwright en `NODE_PATH`; `PARTE=a`, `b`, `c`, `d`, `e` o `f` pasa solo un trozo; `d` son las ayudas, `e` las mejores puntuaciones y `f` la tabla común, con un servidor de mentira).
 - `node pruebas/buscar-puzles.js 60 salida.json 7,8` busca puzles nuevos y `node pruebas/elegir-puzles.js` los mide.
 
 Imágenes para compartir: `node pruebas/iconos.js`.

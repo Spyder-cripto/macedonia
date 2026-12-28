@@ -125,3 +125,9 @@ header { gap: 6px; }
 .ficha.firmado { padding-top: 2px; padding-bottom: 2px; } .ficha.firmado b { line-height: 1.1; }
 .ficha.record.batido { background: #ffe27a; border-color: #d99400; } .ficha.record.batido small { color: #7a4300; }
 @media (max-height: 620px) { #menu { padding: 8px 14px; } #menu .cartel { padding: 14px 16px; } #mModos { gap: 8px; } .modo { padding: 5px 12px; } .modo canvas { width: 44px; height: 44px; } #mModos .boton { min-height: 46px; margin: 0; } }
+/* tabla común */
+#pestanas { display: flex; gap: 6px; padding: 5px; border-radius: 16px; background: #e4e8fb; } #pestanas button { flex: 1; min-height: 44px; border-radius: 12px; font-size: 16px; font-weight: 800; background: transparent; }
+#pestanas button[aria-pressed="true"] { background: var(--azul); color: #fff; }
+#tNota { font-size: 13px !important; line-height: 1.2; color: #565a80; font-weight: 700; } .mejores .px { background: var(--morado); font-size: 10px; } .mejores li:nth-child(6) { background: #ece4ff; margin-top: 3px; }
+.mejores .tuya { outline: 2px solid var(--rosa); outline-offset: -1px; } .mejores .libre canvas { visibility: hidden; }
+@media (max-height: 620px) { #final.contabla .cartel { gap: 5px; padding: 10px 12px; } #final.contabla .mejores { gap: 3px; } #final.contabla .mejores li { min-height: 32px; padding-top: 1px; padding-bottom: 1px; } #final.contabla .mejores input { height: 30px; } #final.contabla .mejores span { font-size: 13.5px; } #final.contabla .boton { min-height: 46px; margin-top: 0; } #final.contabla #fFruta { width: 66px; height: 66px; } }

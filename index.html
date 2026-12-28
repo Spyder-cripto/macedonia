@@ -64,6 +64,7 @@
     <p class="cifra" id="fPuntos">0</p>
     <p id="fRecord"></p>
     <ol id="tabla" class="mejores" aria-label="Las cinco mejores puntuaciones" hidden></ol>
+    <p id="tNota" hidden>Tu nombre y tus puntos los verán todos los que jueguen.</p>
     <button id="bOtra" class="boton" type="button">Jugar otra vez</button>
     <div class="pareja"><button id="bCompartir" class="boton dos" type="button">Compartir</button><button id="bMas" class="boton tres" type="button">Menú</button></div>
   </div>
@@ -81,7 +82,8 @@
     </div>
     <div id="mMejores" hidden>
       <h2>Las 5 mejores</h2>
-      <p>Partidas libres jugadas en este teléfono.</p>
+      <div id="pestanas" role="group" aria-label="Qué puntuaciones ver" hidden><button id="bTodos" type="button" aria-pressed="true">Todos</button><button id="bAqui" type="button" aria-pressed="false">Este móvil</button></div>
+      <p id="mCual" role="status">Partidas libres jugadas en este teléfono.</p>
       <ol id="tablaMenu" class="mejores"></ol>
       <button id="bVolver2" class="boton dos" type="button">Volver</button>
     </div>
@@ -110,6 +112,7 @@
 <script src="js/puzles.js"></script>
 <script src="js/dibujos.js"></script>
 <script src="js/sonido.js"></script>
+<script src="js/nube.js"></script>
 <script src="js/juego.js"></script>
 </body>
 </html>

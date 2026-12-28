@@ -12,13 +12,17 @@ const servir = () => new Promise(si => {
     fs.readFile(f, (e, d) => { r.writeHead(e ? 404 : 200, { 'Content-Type': TIPOS[path.extname(f)] || 'application/octet-stream' }); r.end(e ? '' : d); });
   }).listen(0, '127.0.0.1', () => si([s, `http://127.0.0.1:${s.address().port}/`]));
 });
+let tocada = 0; const conSitio = d => { const t = fs.readFileSync(path.join(RAIZ, 'js/nube.js'), 'utf8'); if (!/const SITIO = '[^']*'/.test(t)) throw Error('sin SITIO'); return t.replace(/const SITIO = '[^']*'/, `const SITIO = '${d}'`); };
 const espera = ms => new Promise(s => setTimeout(s, ms));
 
 (async () => {
   const [srv, local] = process.argv[3] ? [null, process.argv[3]] : await servir();
   const nav = await chromium.launch();
-  async function movil(w, h, dpr = 3, menu = '') {
-    const x = await nav.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr, isMobile: true, hasTouch: true, permissions: ['clipboard-read', 'clipboard-write'] });
+  async function movil(w, h, dpr = 3, menu = '', nube) {
+    const x = await nav.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr, isMobile: true, hasTouch: true, permissions: ['clipboard-read', 'clipboard-write'], serviceWorkers: nube === 'sw' ? 'allow' : 'block' });
+    // las pruebas nunca tocan la tabla de verdad: o servidor de mentira, o apagada
+    await x.route(/firebasedatabase\.app/, r => { tocada++; r.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, contentType: 'application/json', body: 'null' }); });
+    if (typeof nube === 'function') await nube(x); else if (!nube) await x.route('**/js/nube.js*', r => r.fulfill({ contentType: 'text/javascript', body: conSitio('') }));
     const p = await x.newPage(); p.errores = [];
     p.on('pageerror', e => p.errores.push(e.message)); p.on('console', m => { if (m.type() === 'error') p.errores.push(m.text()); });
     p.on('response', r => { if (r.status() >= 400 && !/favicon/.test(r.url())) p.errores.push(r.status() + ' ' + r.url()); });
@@ -177,6 +181,43 @@ const espera = ms => new Promise(s => setTimeout(s, ms));
     const t0 = await p.evaluate(() => localStorage['macedonia.mejores']); await p.evaluate(() => { Macedonia.empezar('reto'); const P = Macedonia.partida; P._poner([6, 200, 536, 0]); P.puntos = 5000; P.fin = true; P.avisar('fin', {}); }); await p.waitForSelector('#final', { state: 'visible' }); ok(t0 === await p.evaluate(() => localStorage['macedonia.mejores']) && !(await p.isVisible('#tabla')), nom + 'el reto diario va aparte'); await foto('reto');
     ok(!p.errores.length, nom + 'mejores puntuaciones sin errores ' + p.errores.join(' | '));
   };
+  /* Tabla común con un servidor de mentira que cumple servidor/reglas.json: dos teléfonos que se ven los nombres */
+  const comun = async () => {
+    const DIR = 'https://prueba-macedonia.invalid', filas = {}, visto = []; let red = true, n = 0;
+    const nube = async x => {
+      await x.route('**/js/nube.js*', r => r.fulfill({ contentType: 'text/javascript', body: conSitio(DIR) }));
+      await x.route(DIR + '/**', async r => {
+        const q = r.request(), h = { 'Access-Control-Allow-Origin': '*' }; if (!red) return r.abort();
+        if (q.method() === 'GET') { const u = new URL(q.url()), l = +u.searchParams.get('limitToLast'); if (u.searchParams.get('orderBy') !== '"p"' || !(l <= 100)) return r.fulfill({ status: 401, headers: h, body: '{}' }); const L = Object.entries(filas).sort((a, b) => a[1].p - b[1].p).slice(-l); return r.fulfill({ headers: h, contentType: 'application/json', body: L.length ? JSON.stringify(Object.fromEntries(L)) : 'null' }); }
+        const d = JSON.parse(q.postData()); visto.push(d);
+        const bueno = Object.keys(d).sort().join() === 'j,m,n,p,t' && typeof d.n === 'string' && d.n.length >= 1 && d.n.length <= 20 && Number.isInteger(d.p) && d.p >= 1 && d.p <= 30000 && Number.isInteger(d.m) && d.m >= 0 && d.m <= 10 && d.j.length === 16 && d.t['.sv'] === 'timestamp';
+        if (!bueno) return r.fulfill({ status: 401, headers: h, body: '{"error":"Permission denied"}' });
+        filas['-N' + ++n] = { ...d, t: Date.now() + n }; return r.fulfill({ headers: h, contentType: 'application/json', body: '{"name":"-N' + n + '"}' });
+      });
+    };
+    const A = await movil(390, 844, 2, 'menu', nube), B = await movil(320, 568, 2, 'menu', nube), foto = (p, k) => p.screenshot({ path: `${SALIDA}/c${k}.png` });
+    const lista = (p, q = '#tabla') => p.$$eval(q + ' li', L => L.map(l => [l.children[0].textContent, l.children[2].tagName === 'INPUT' ? '[' + l.children[2].value + ']' : l.children[2].firstChild.textContent, l.children[3].textContent].join(' ')).join(' / '));
+    const acaba = async (p, pts, nivel = 6) => { await p.evaluate(([v, k]) => { Macedonia.nueva(5); const P = Macedonia.partida; P._poner([k, 200, 440, 0]); P.puntos = v; P.fin = true; P.avisar('fin', {}); }, [pts, nivel]); await p.waitForSelector('#final', { state: 'visible' }); await espera(250); };
+    const firma = async (p, t) => { await p.tap('#nombre'); await p.fill('#nombre', t); await p.keyboard.press('Enter'); await espera(900); };
+    const cabe = p => p.evaluate(() => { const c = [...document.querySelectorAll('.velo')].find(v => !v.hidden).firstElementChild, r = c.getBoundingClientRect(); return c.scrollHeight <= c.clientHeight + 1 && r.top >= 0 && r.bottom <= innerHeight && [...c.querySelectorAll('.mejores li')].every(l => l.scrollWidth <= l.clientWidth); });
+    await acaba(A, 1500, 8); ok(!visto.length && /todos/.test(await A.textContent('#tNota')) && await A.isVisible('#tNota'), 'común: sin nombre no se manda nada, y avisa de que lo verán todos'); await firma(A, 'Fali');
+    ok(Object.values(filas).map(a => a.n + a.p).join() === 'Fali1500', 'común: al poner el nombre, sube'); ok(/mejor puntuación de todos/.test(await A.textContent('#fRecord')), 'común: ' + await A.textContent('#fRecord'));
+    await acaba(B, 900); ok((await lista(B)).startsWith('1 Fali 1.500 / 2 [] 900'), 'común: el otro teléfono ve a Fali: ' + await lista(B)); await foto(B, 1); await firma(B, 'Maximiliana Gómez Ru'); await foto(B, 2); ok(await B.textContent('#fRecord') === '¡Nuevo récord! ¡Puesto 2 entre todos!' || /Puesto 2/.test(await B.textContent('#fRecord')), 'común: dice el puesto: ' + await B.textContent('#fRecord'));
+    await A.tap('#bMas'); await A.tap('#bMejores'); await espera(400); ok(/2 Maximiliana Gómez Ru 900/.test(await lista(A, '#tablaMenu')), 'común: y Fali ve el nombre del otro'); await foto(A, 3); await A.tap('#bAqui'); await espera(100); ok(!/Maxi/.test(await lista(A, '#tablaMenu')), 'común: «Este móvil» enseña solo lo suyo'); await foto(A, 4);
+    // se corrige el nombre; una marca peor no quita la buena; otra persona en el mismo teléfono
+    await acaba(B, 950); await firma(B, 'Maxi'); await acaba(B, 400); ok(/· \[Maxi\] 400$/.test(await lista(B)) && await cabe(B), 'común: una partida peor no cambia su puesto: ' + await lista(B)); await foto(B, 5);
+    await firma(B, 'Ana'); ok(/\[Ana\] 400/.test(await lista(B)) && /Maxi 950/.test(await lista(B)), 'común: otra persona en el mismo móvil sale aparte: ' + await lista(B));
+    // sin red: se guarda y sube al volver
+    red = false; const antes = visto.length; await acaba(A, 1700, 9); await espera(200); ok(visto.length === antes && (await lista(A)).startsWith('1 [Fali] 1.700'), 'común: sin red se ve igual lo tuyo'); await A.tap('#bMas'); await A.tap('#bMejores'); await A.tap('#bTodos'); await espera(200); ok(/Sin conexión/.test(await A.textContent('#mCual')), 'común: avisa de que no hay conexión'); red = true; await A.reload(); await A.waitForFunction(() => window.Macedonia); await espera(700);
+    ok(Object.values(filas).some(a => a.p === 1700 && a.n === 'Fali'), 'común: al volver la red, sube lo pendiente'); await B.tap('#bMas'); await B.tap('#bMejores'); await espera(400); const L = await lista(B, '#tablaMenu'); ok(L.startsWith('1 Fali 1.700 / 2 Maxi 950') && L.split('Fali').length === 2, 'común: una fila por persona, con su mejor marca: ' + L);
+    // quien ya tenía récord sin nombre puede firmarlo desde el menú
+    const C = await movil(390, 844, 2, 'menu', nube); await C.evaluate(() => { localStorage['macedonia.record'] = '777'; delete localStorage['macedonia.mejores']; }); await C.reload(); await C.waitForFunction(() => window.Macedonia); await C.tap('#bMejores'); await C.tap('#bAqui'); await C.tap('#tablaMenu input'); await C.keyboard.type('Rosa'); await C.keyboard.press('Enter'); await espera(900);
+    ok(Object.values(filas).some(f => f.n === 'Rosa' && f.p === 777), 'común: el récord de antes se firma en «Este móvil» y sube');
+    // muchos jugadores, y la propia fuera de las cinco
+    ['Lucía', 'Bartolomé de las Casa', 'Íñigo', 'Mª Ángeles', 'Paco'].forEach((q, i) => { filas['-X' + i] = { n: q.slice(0, 20), p: 2100 + i * 100, m: 9, j: 'otro' + i + 'telefono' + i + 'xy', t: Date.now() }; }); filas['-Z'] = { n: '<b>malo</b>', p: 3000, m: 77, j: 'z'.repeat(16), t: 1 }; await acaba(B, 980); await espera(700); await foto(B, 6);
+    ok(/8 \[Ana\] 980$/.test(await lista(B)) && (await lista(B)).startsWith('1 <b>malo</b> 3.000'), 'común: si no entras en las cinco, ves tu puesto debajo: ' + await lista(B)); ok(await cabe(B), 'común: el cartel cabe en 320×568');
+    ok(!A.errores.concat(B.errores).filter(e => !/ERR_FAILED|Failed to load/.test(e)).length, 'común: sin errores ' + A.errores.concat(B.errores).join(' | '));
+  };
   const reto = async () => {
     const lee = p => p.evaluate(() => { const P = Macedonia.partida, L = []; for (let i = 0; i < 30; i++) { L.push(P.actual); P.cola.shift(); P.cola.push(P._sorteo()); } return L.join(''); });
     const a = await movil(390, 844, 2, 'menu'), b = await movil(360, 640, 2, 'menu');
@@ -208,7 +249,7 @@ const espera = ms => new Promise(s => setTimeout(s, ms));
     ok((await p.evaluate(() => localStorage['macedonia.puzles'])).split(',').length === hasta - desde, 'los puzles resueltos se recuerdan'); ok(!p.errores.length, 'puzles: sin errores ' + p.errores.join(' | '));
   };
   const sinRed = async () => {
-    const p = await movil(390, 844, 2, 'menu'); await p.evaluate(() => navigator.serviceWorker.ready); await espera(1500);
+    const p = await movil(390, 844, 2, 'menu', 'sw'); await p.evaluate(() => navigator.serviceWorker.ready); await espera(1500);
     await p.context().setOffline(true); await p.reload(); await espera(600); await p.tap('#bLibre'); const [x, y] = await p.sitio(200); await p.touchscreen.tap(x, y); await espera(500);
     ok(await p.evaluate(() => Macedonia.partida.frutas.length === 1 && document.fonts.check('16px "Press Start 2P"')), 'sin conexión se abre, se juega y conserva las letras');
   };
@@ -219,11 +260,12 @@ const espera = ms => new Promise(s => setTimeout(s, ms));
     const m = await q.evaluate(() => { const r = campo.getBoundingClientRect(); return [r.left >= -.5 && r.right <= innerWidth + .5 && r.bottom <= innerHeight + .5, Math.round(r.width), Math.round(r.height)]; });
     ok(m[0] && !q.errores.length, `${w}×${h}: el campo cabe entero (${m[1]}×${m[2]})`); await q.context().close();
   };
-  const m = require('../js/puzles.js').length >> 1, parte = process.env.PARTE || 'abcde';    // PARTE=a, b, c, d o e para pasar solo un trozo
+  const m = require('../js/puzles.js').length >> 1, parte = process.env.PARTE || 'abcdef';    // PARTE=a, b, c, d, e o f para pasar solo un trozo
   if (parte.includes('a')) await Promise.all([dedo(), partida(), sonidos(), reto(), guardada()]);
   if (parte.includes('b')) await Promise.all([puzles(0, m, 390, 844), puzles(m, 2 * m, 320, 568), sinRed()]);
   if (parte.includes('d')) await Promise.all([ayudas([390, 844]), ayudas([320, 568])]);
   if (parte.includes('e')) await Promise.all([mejores([390, 844]), mejores([320, 568])]);
+  if (parte.includes('f')) await comun();
   if (parte.includes('c')) { // ritmo, a solas: aquí no hay tarjeta gráfica, así que es peor que un móvil corriente
     const p = await movil(390, 844);
     await p.evaluate(() => { const P = Macedonia.partida; for (let i = 0; i < 4500 && !P.fin; i++) { if (P.listo() && i % 80 === 0) P.soltar(P.azar() * 400); P.paso(); } });
